@@ -40,7 +40,7 @@
 -- kind asked across them, so removing either addon loses nothing. Nothing starts (no frame, hook or event) until
 -- the first store is added.
 --
--- API (MINOR 1), colon-called:
+-- API (MINOR 1, grown since), colon-called:
 --   lib:AddStore(tbl) -> true, or false and why. From the host's ADDON_LOADED
 --     (its SavedVariables are loaded then); the same table twice is ignored.
 --     Added once the player is in the world (a host loaded on demand), it
@@ -55,11 +55,20 @@
 --   lib:Last() -> nil, or { to, took } for the last flight that ended.
 --   lib:LearnedCount() -> how many paths have a learned time.
 --   lib:Forget() -> forgets every learned time (every store).
+--   lib:Nodes() (MINOR 3) -> every flight point the world map lists, from the
+--     client's TaxiNodes (Routes.lua), keyed by node id (the nodeID the
+--     client's taxi calls return): [id] = { id, name, zone, continent, ns,
+--     faction }. name "Sentinel Hill, Westfall"; zone, the name after its
+--     last ", " ("Westfall"; "Moonglade" for "Moonglade"); continent 0
+--     Eastern Kingdoms, 1 Kalimdor; ns, the north-south world coordinate
+--     (higher is further north); faction "Alliance", "Horde" or "Neutral".
+--     The library's own table, shared: read it, never change it. Needs no
+--     store.
 --   EventRegistry "LibTaxiTime.Changed" () fires when a flight starts, lands,
 --   lands early, or its total changes (Forget). Read Current() again then.
 --   lib.errors: the last few errors caught in the client's callbacks.
 
-local MAJOR, MINOR = "LibTaxiTime-1.0", 2
+local MAJOR, MINOR = "LibTaxiTime-1.0", 3
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 
@@ -73,6 +82,7 @@ lib.LEGACY_TREE, lib.FF_NODE = 1188, 110300
 
 -- State, reused in place by a newer copy (EMBEDDED-LIBRARIES section 5).
 lib.YARDS = lib.YARDS or {}       -- Routes.lua fills it
+lib.NODES = lib.NODES or {}       -- Routes.lua fills it too (MINOR 3)
 lib.fileMinors = lib.fileMinors or {}
 lib.stores = lib.stores or {}
 lib.state = lib.state or {}       -- pending, flight, last, ticker, inWorld
@@ -518,6 +528,12 @@ function lib:Forget()
         fl.total, fl.source = lib.impl.LengthOf(fl.route, fl.fast)
     end
     lib.impl.Changed()
+end
+
+function lib:Nodes()
+    if self ~= lib then error(MAJOR .. ": call Nodes with a colon", 2) end
+    checkLoaded()
+    return lib.NODES
 end
 
 lib.fileMinors.LibTaxiTime = MINOR

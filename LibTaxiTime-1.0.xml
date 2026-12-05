@@ -6,7 +6,7 @@
             externals:
               Libs/LibTaxiTime-1.0:
                 url: https://github.com/Spotnick2/LibTaxiTime
-                tag: r1
+                tag: r3
 
         and loaded from that addon's TOC before any of its own files:
 

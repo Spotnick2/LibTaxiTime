@@ -10,6 +10,8 @@ those lengths give 29.96 yd/s median over 266 routes (standard deviation 0.16), 
 stops is the sum of its hops. Once you've landed a route, its own time replaces the prediction.
 Frequent Flier (a Legacy perk) makes flights 20% faster.
 
+It also lists every flight point on the two continents, from the same client tables (`LTT:Nodes()`).
+
 Used by [Glass Panel](https://github.com/Spotnick2/GlassPanel)'s Flight plugin and Glass Unit
 Frames' flight bar.
 
@@ -21,7 +23,7 @@ Frames' flight bar.
 externals:
   Libs/LibTaxiTime-1.0:
     url: https://github.com/Spotnick2/LibTaxiTime
-    tag: r2
+    tag: r3
 ignore:
   - Libs/LibTaxiTime-1.0/tests
   - Libs/LibTaxiTime-1.0/docs
@@ -55,6 +57,20 @@ end, MyAddon)
 `LTT:Last()` gives `{ to, took }` for the last flight, `LTT:LearnedCount()` how many routes have
 a landed time, and `LTT:Forget()` forgets them. `total` stays the prediction if the flight runs
 longer, so draw the overtime yourself.
+
+### Flight points (r3)
+
+```lua
+for id, n in pairs(LTT:Nodes()) do
+    -- n.id (the nodeID the client's taxi calls return), n.name ("Sentinel Hill, Westfall"),
+    -- n.zone ("Westfall"), n.continent (0 Eastern Kingdoms, 1 Kalimdor),
+    -- n.ns (north-south world coordinate: higher is further north),
+    -- n.faction ("Alliance" | "Horde" | "Neutral")
+end
+```
+
+These are the 71 nodes the world map lists on Forever (old and test nodes left out). The table is
+the library's own: read it, don't change it. It needs no store.
 
 Nothing runs (no frame, hook or event) until a store is added. With several addons, a landing is
 written to every store and a lookup takes the newest entry, so removing one addon loses nothing.
