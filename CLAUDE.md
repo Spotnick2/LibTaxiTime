@@ -20,23 +20,27 @@ GlassPanel #124 / PR #125, where the timing was built and reviewed (Codex).
 - `LibTaxiTime.lua`: the tracker and the API. **Claims the version** (`MAJOR, MINOR`). Its header
   is the reference for the timing rules and the API.
 - `Routes.lua`: **generated**, never edited. The flown length of every flight path in yards,
-  `lib.YARDS["from>to"]` (TaxiNodes ids), filled in place. Installs only for its own MINOR, once.
+  `lib.YARDS["from>to"]` (TaxiNodes ids), and every flight point, `lib.NODES[id]` (MINOR 3), both
+  filled in place. Installs only for its own MINOR, once.
 - `Tools/taxi_routes.py`: the generator (standard library only). Reads
   `..\References\Forever\db\forever-taxi{path,pathnode,nodes}-<build>.csv` (wago.tools exports,
   product `wow_classic_beta`) and takes MINOR from `LibTaxiTime.lua`. Boats and zeppelins (stops,
-  flags, continent changes) are left out. `--check` compares without writing.
+  flags, continent changes) are left out, and so are the nodes the world map doesn't list (below).
+  `--check` compares without writing.
 - `Tools/deploy.ps1 -Addon <Name>`: a dev copy into `<AddOns>\<Name>\Libs\LibTaxiTime-1.0`.
 - `tests/`: plain Lua 5.1 (`harness.lua` is the client: strict globals, stubs from the dump),
   `pwsh tests\run.ps1` on Windows, CI's `check.yml` on Linux.
 
-## The contract (MINOR 1)
+## The contract (MINOR 1, grown since)
 
 Colon-called (a dot call errors): `lib:AddStore(tbl)`, `lib:Current()`, `lib:Last()`,
-`lib:LearnedCount()`, `lib:Forget()`; EventRegistry `"LibTaxiTime.Changed"` `()`. Shapes and
+`lib:LearnedCount()`, `lib:Forget()`, `lib:Nodes()` (MINOR 3: `[id] = { id, name, zone,
+continent, ns, faction }`, the library's own table, needing no store); EventRegistry `"LibTaxiTime.Changed"` `()`. Shapes and
 meanings are in `LibTaxiTime.lua`'s header. Store keys the library owns: `routes`
 (`[path] = { base, fast, baseAt, fastAt }`, a stamp per kind; a lone `at` from an early copy counts for both) and `current` (`{ route = { keys, names }, at, early }`). `AddStore` once the player is in the world (`IsPlayerInWorld()`, not `IsLoggedIn()`, which is true from `PLAYER_LOGIN` before the taxi state is ready: a host loaded on demand) resumes a flight in the air at once; before that, `PLAYER_ENTERING_WORLD` does.
 **Within MAJOR 1 the API only grows**: never remove, rename or change the meaning of a function,
-field, key, event or source name (`"learned"`, `"route"`, `"estimate"`). GlassPanel's own
+field, key, event or source name (`"learned"`, `"route"`, `"estimate"`; the factions
+`"Alliance"`, `"Horde"`, `"Neutral"`). GlassPanel's own
 `GlassPanel.Flight` (API 1) passes this shape through to GUF.
 
 ## Timing facts (measured in game 2026-10-22; written to the porting guide)
@@ -60,6 +64,18 @@ field, key, event or source name (`"learned"`, `"route"`, `"estimate"`). GlassPa
 - **Unmeasured:** Frequent Flier's 20%; `UnitOnTaxi` at `PLAYER_CONTROL_LOST`; which landing signal
   comes first (either order is handled).
 
+## Which TaxiNodes rows are flight points (measured 2026-12-05, 1.60.1.71309)
+
+AltStable's probe (AltStable#601; #8 here) read `C_TaxiMap.GetTaxiNodesForMap` on Kalimdor (1414)
+and the Eastern Kingdoms (1415), away from a flight master: 74 nodes with their factions. The
+client lists exactly the rows with `ContinentID` 0 or 1 and a faction bit in `Flags` (`& 1`
+Alliance, `& 2` Horde, both neutral; the mounts `MountCreatureID_0` Horde / `_1` Alliance agree on
+every row). It leaves out `Flags` 1024 rows (transports, quest paths, Programmer Isle, Northshire
+Abbey), 3205 Tidegear Coast (1152), Alterac Valley's 59/60 and 3361. It still lists three old
+Riverglades nodes, 3206-3208, named `zzOLD...`: the generator drops those too. That leaves 71, and
+every one the probe saw matches its id, name, continent and faction (checked against the probe's log
+when r3 was generated). `tests/test_nodes.lua` holds the per-continent and per-faction counts.
+
 ## On a new client build (new zones bring new flight paths)
 
 Download `TaxiPath`, `TaxiPathNode` and `TaxiNodes` for the build
@@ -72,19 +88,20 @@ follows). Until a path is baked in, a landing learns it.
 ## Upgrading in place (EMBEDDED-LIBRARIES section 5)
 
 - State lives on `lib` and is reused in place (`lib.x = lib.x or {}`): `stores`, `state`
-  (pending, flight, last, ticker, inWorld), `YARDS`, `errors`, `fileMinors`.
+  (pending, flight, last, ticker, inWorld), `YARDS`, `NODES`, `errors`, `fileMinors`.
 - **Installed once, dispatching at call time**: the `TakeTaxiNode` / `TaxiRequestEarlyLanding`
   hooks (`lib.hooked`), the one event frame (`lib.frame`), the ticker and timers all call through
   `lib.impl`. Never capture an impl function in a closure that outlives the load.
 - Completion markers: `lib.fileMinors.LibTaxiTime` and `.Routes` on each file's last line;
-  `AddStore` errors unless both equal the active MINOR.
-- Each release is frozen as `tests/fixtures/{LibTaxiTime,Routes}-rN.lua` when its tag is pushed, and
-  N is appended to `RELEASES` in `tests/test_upgrade.lua` (r1, r2 so far). The test upgrades every
+  `AddStore` and `Nodes` error unless both equal the active MINOR.
+- Each release is frozen as `tests/fixtures/{LibTaxiTime,Routes}-rN.lua` in the PR that raises MINOR
+  to N (the test fails until it is; refreeze after any later change in that PR), and N is appended
+  to `RELEASES` in `tests/test_upgrade.lua` (r1, r2, r3 so far). The test upgrades every
   older release in place with the current copy (r1's specifics: routes replaced, a dropped path gone,
   flight and stores kept), checks an older copy loading after it changes nothing, and **fails when the
   files differ from the release with the same MINOR: raise MINOR for any change**, a regenerated
-  `Routes.lua` included. A synthetic MINOR 3 tests a newer copy over the current one; keep it above
-  the newest MINOR.
+  `Routes.lua` included. A synthetic copy at MINOR + 1 tests a newer copy over the current one
+  (a dropped path and a dropped node gone, both tables kept).
 
 ## Toolchain
 
